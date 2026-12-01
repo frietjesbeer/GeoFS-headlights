@@ -4,7 +4,7 @@ This script adds proper landing / taxi / turnoff lights to these aircraft:
 
 - Airbus A350-900
 - Airbus A380-841
-- Airbus A330-300 (CC)
+- Airbus A330-300 (CC, by jeffa)
 - Boeing 737-700
 - DC-10-40
 - Cessna 172

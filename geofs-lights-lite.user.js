@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Lights Lite (beacon / strobe / nav glow + headlights)
 // @namespace    geofs-lights-lite
-// @version      2.5.0
+// @version      2.7.2
 // @description  Realistic aircraft lighting for GeoFS 4.0: solid beacon / strobe / nav lights and per-aircraft taxi, landing and runway-turnoff headlights that light up the ground. In-game settings panel (Alt+H), key / joystick binds for every light group. Inspired by Ariakim-Taiyo's lightsShader.js.
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -14,7 +14,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.5.0';
+  const VERSION = '2.7.2';
   const LOG = '[LightsLite]';
   const MAX_LIGHTS = 16;
   const MAX_SPOTS = 12;          // hard cap (arrays are allocated for this many)
@@ -28,7 +28,12 @@
   const DEFAULTS = {
     enabled: true,
     intensity: 2.5,          // everything
-    dayFactor: 0.3,          // how much remains in daylight
+    dayFactor: 0.3,          // how visible the lamps themselves are in daylight
+    daySurfaces: false,      // also light up surfaces in daylight (off = by day you only see the lamps)
+    contrast: 0.8,           // 0 = flat grey wash, 1 = light only brightens the existing texture
+    beams: true,             // light scatters in haze and clouds (visible beams, strobes flash clouds)
+    haze: 0.15,              // scattering in clear air (0..1)
+    cloudScatter: 1.0,       // scattering in clouds (0..2)
 
     // Aircraft lights (nav / beacon / strobe)
     pointIntensity: 0.75,
@@ -44,7 +49,7 @@
     maxDistance: 8000.0,
 
     // Headlights
-    headlightMode: 'auto',   // 'auto' (night) / 'on' / 'off'
+    headlightMode: 'auto',   // 'auto' / 'on' = on, 'off' = off (surface lighting by day: see daySurfaces)
     headlights: true,        // use real taxi/landing lights of addon aircraft when present
     headlightIntensity: 1.0, // multiplier on top of each aircraft's own value
     headlightGlare: 0.5,
@@ -52,11 +57,13 @@
     types: {
       taxi:    { color: '#fff1d6', intensity: 1.0, coneInner: 10, coneOuter: 24, range: 250, falloff: 0.0004, tilt: -6 },
       landing: { color: '#f4f7ff', intensity: 1.0, coneInner: 4,  coneOuter: 11, range: 700, falloff: 0.0001, tilt: -1.5 },
+      takeoff: { color: '#f4f7ff', intensity: 1.0, coneInner: 4,  coneOuter: 11, range: 700, falloff: 0.0001, tilt: -1.5 },
       turnoff: { color: '#fff4e2', intensity: 0.8, coneInner: 12, coneOuter: 28, range: 160, falloff: 0.0008, tilt: -3 },
     },
 
     // Light switches (Alt+H panel or your own key / joystick binds)
-    switches: { taxi: true, landing: true, turnoff: true, nav: true, beacon: true, strobe: true },
+    switches: { taxi: true, landing: true, takeoff: true, turnoff: true, nav: true, beacon: true, strobe: true },
+    gearLogic: true,         // lamps mounted on the gear go out when the gear is retracted
     binds: {},               // { landing: { kind: 'key', code: 'KeyJ', alt, ctrl, shift } | { kind: 'pad', id, button } }
     toasts: true,            // short on-screen message when a light is switched
 
@@ -64,7 +71,6 @@
     rollSign: -1,            // htr fallback (measured: negative htr[2] = right wing down)
     headingOffset: 0,        // fallback only
     perAircraft: {},         // live per-aircraft edits; saved with saveAircraft()
-    toggleKey: 'KeyL',       // Alt+L: effect on/off
     uiKey: 'KeyH',           // Alt+H: settings panel
   };
 
@@ -80,12 +86,13 @@
   function loadJSON(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
   function saveJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
 
-  const INTERNAL_KEYS = ['pitchSign', 'rollSign', 'headingOffset', 'perAircraft', 'enabled'];
+  const INTERNAL_KEYS = ['pitchSign', 'rollSign', 'headingOffset', 'perAircraft', 'enabled', 'toggleKey'];
   const stored = loadJSON(SETTINGS_KEY) || {};
   for (const k of INTERNAL_KEYS) delete stored[k];
   const settings = deepMerge(clone(DEFAULTS), stored);
   settings.perAircraft = {};
   settings.enabled = true;
+  if (settings.headlightMode === 'on') settings.headlightMode = 'auto';   // 'on' and 'auto' are the same since 2.7
 
   let saveTimer = null;
   function persistSettings() {
@@ -102,11 +109,11 @@
   }
 
   // ------------------------------------------------------------------
-  // Keys: Alt+L / Alt+H, swallowed so GeoFS never sees them (capture phase on window)
+  // Keys: Alt+H (panel), swallowed so GeoFS never sees it (capture phase on window)
   // ------------------------------------------------------------------
   const swallowed = new Set();
   function isOurCombo(e) {
-    return e.altKey && !e.ctrlKey && !e.metaKey && (e.code === settings.toggleKey || e.code === settings.uiKey);
+    return e.altKey && !e.ctrlKey && !e.metaKey && e.code === settings.uiKey;
   }
   function isTyping(t) {
     if (!t) return false;
@@ -142,8 +149,7 @@
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
     swallowed.add(e.code);
     if (e.repeat) return;
-    if (e.code === settings.uiKey) api.toggleUI();
-    else api.toggle();
+    api.toggleUI();
   }
   function onKeyUpOrPress(e) {
     if (swallowed.has(e.code) || isOurCombo(e)) {
@@ -159,8 +165,8 @@
   // Light switches, binds, on-screen messages, joystick buttons
   // ------------------------------------------------------------------
   const ACTIONS = {
-    landing: 'Landing lights', taxi: 'Taxi lights', turnoff: 'Turnoff lights',
-    nav: 'Nav lights', beacon: 'Beacon', strobe: 'Strobes', headlights: 'All headlights',
+    landing: 'Landing lights', takeoff: 'Takeoff lights', taxi: 'Taxi lights', turnoff: 'Turnoff lights',
+    nav: 'Nav lights', beacon: 'Beacon', strobe: 'Strobes', headlights: 'All headlights', coldDark: 'Cold & dark',
   };
   let listening = null;          // action name waiting for a key / button
   let toastTimer = null;
@@ -187,9 +193,16 @@
   function toggleSwitch(name) {
     const sw = settings.switches;
     let on;
+    if (name === 'coldDark') {
+      for (const k of Object.keys(sw)) sw[k] = false;
+      toast('Cold & dark: all lights off');
+      persistSettings();
+      refreshers.forEach((f) => f());
+      return;
+    }
     if (name === 'headlights') {
-      on = !(sw.taxi || sw.landing || sw.turnoff);
-      sw.taxi = sw.landing = sw.turnoff = on;
+      on = !(sw.taxi || sw.landing || sw.takeoff || sw.turnoff);
+      sw.taxi = sw.landing = sw.takeoff = sw.turnoff = on;
     } else {
       on = sw[name] = !(sw[name] !== false);
     }
@@ -267,7 +280,12 @@
     uniform float u_lampSize;
     uniform float u_pixelAngle;
     uniform float u_spotGlare;
-    uniform float u_dayFactor;
+    uniform float u_dayFactor;               // lamp (source) visibility in daylight
+    uniform float u_daySpill;                // surface lighting in daylight (0 = sources only by day)
+    uniform float u_texGain;                 // extra light on markings (paint) that are clearly brighter than their surroundings
+    uniform float u_fill;                    // neutral base illumination
+    uniform float u_haze;                    // light scattering in clear air (visible beams)
+    uniform float u_cloud;                   // light scattering in clouds
     uniform float u_nearFade;
 
     vec3 rayAt(vec2 uv) {
@@ -368,11 +386,24 @@
 
       vec3 upEC = normalize(czm_viewRotation * normalize(czm_viewerPositionWC));
       float sunElev = dot(normalize(czm_sunDirectionEC), upEC);
-      float night = mix(u_dayFactor, 1.0, 1.0 - smoothstep(-0.08, 0.12, sunElev));
+      float night = 1.0 - smoothstep(-0.08, 0.12, sunElev);
+      float spillK = mix(u_daySpill, 1.0, night);   // surfaces + beams
+      float glowK = mix(u_dayFactor, 1.0, night);   // the lamps themselves
 
       float range2 = u_range * u_range;
-      float nearK = sky ? 0.0 : smoothstep(u_nearFade * 0.5, u_nearFade, length(posEC));
-      vec3 add = vec3(0.0);
+      float surfDist = sky ? 1.0e9 : length(posEC);
+      float nearK = sky ? 0.0 : smoothstep(u_nearFade * 0.5, u_nearFade, surfDist);
+
+      // Scattering medium along this view ray: thin haze everywhere, much denser where the
+      // pixel shows cloud (sky pixels that are not dark night sky).
+      float lumaC = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+      float cloudiness = sky ? smoothstep(0.035, 0.22, lumaC) : 0.0;
+      float density = u_haze + u_cloud * cloudiness;
+      float rayEnd = min(surfDist, 2500.0);
+
+      vec3 spill = vec3(0.0);   // light falling on surfaces
+      vec3 glow = vec3(0.0);    // the lamps themselves
+      vec3 scat = vec3(0.0);    // light scattered in haze / cloud (beams)
 
       // --- Aircraft lights: beacon / strobe / nav ---
       for (int i = 0; i < MAX_LIGHTS; i++) {
@@ -388,13 +419,20 @@
             float edge = 1.0 - smoothstep(0.4 * range2, range2, dist2);
             // only surfaces that face the lamp (no light through wings / fuselage)
             float ndl = clamp(dot(n, d * inversesqrt(dist2 + 0.0001)) * 0.9 + 0.1, 0.0, 1.0);
-            add += c * att * edge * ndl * nearK;
+            spill += c * att * edge * ndl * nearK;
           }
         }
-        add += lampGlow(L.xyz, c, u_lampSize, u_halo, rayDir);
+        glow += lampGlow(L.xyz, c, u_lampSize, u_halo, rayDir);
+        // Point light in a medium: analytic integral of 1/d^2 along the view ray
+        if (density > 0.0) {
+          float t0 = dot(L.xyz, rayDir);
+          float h = max(length(L.xyz - rayDir * t0), 0.4);
+          float I = (atan((rayEnd - t0) / h) - atan(-t0 / h)) / h;
+          scat += c * I * density * 0.6;
+        }
       }
 
-      // --- Headlights: taxi / landing / turnoff ---
+      // --- Headlights: taxi / landing / takeoff / turnoff ---
       for (int j = 0; j < MAX_SPOTS; j++) {
         if (j >= u_spotCount) break;
         vec4 S = u_spotPosEC[j];
@@ -412,24 +450,69 @@
               float att = 1.0 / (1.0 + dist * dist * K.w);
               float edge = 1.0 - smoothstep(0.6 * K.z, K.z, dist);
               float ndl = max(dot(n, -dn), 0.0);
-              add += c * cone * att * edge * ndl * nearK;
+              spill += c * cone * att * edge * ndl * nearK;
             }
           }
         }
         float tl = max(length(S.xyz), 0.001);
         float facing = max(smoothstep(K.y, 1.0, dot(-S.xyz / tl, D)), 0.06);
-        add += lampGlow(S.xyz, c * facing, u_lampSize * 1.3, u_spotGlare, rayDir);
+        glow += lampGlow(S.xyz, c * facing, u_lampSize * 1.3, u_spotGlare, rayDir);
+        // Beam in a medium: march the view ray through the cone (12 steps, nearest 600 m)
+        if (density > 0.0) {
+          float len = min(rayEnd, min(K.z, 600.0));
+          float stepL = len / 12.0;
+          float acc = 0.0;
+          // per-pixel offset (interleaved gradient noise) so the 12 steps don't show as stripes
+          float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          for (int k = 0; k < 12; k++) {
+            vec3 q = rayDir * ((float(k) + jit) * stepL) - S.xyz;
+            float dq = length(q);
+            if (dq < 0.3) continue;
+            float cone = smoothstep(K.y, K.x, dot(q / dq, D));
+            acc += cone / (1.0 + dq * dq * K.w * 4.0);
+          }
+          scat += c * acc * stepL * density * 0.02;
+        }
       }
 
-      add *= u_intensity * night;
+      spill *= u_intensity * spillK;
+      glow *= u_intensity * glowK;
+      scat *= u_intensity * spillK;
+
+      // Light the surface. Multiplying the (nearly black, 8-bit) night colour directly blows tiny
+      // colour noise in the texture up into blotches, so instead: a neutral base light with only a
+      // mild texture variation, plus extra light on markings that are clearly brighter than their
+      // surroundings (centreline, edge lines, runway numbers).
+      vec3 base = color.rgb;
+      vec3 lit = vec3(0.0);
+      if (max(spill.r, max(spill.g, spill.b)) > 0.0005) {
+        vec3 W = vec3(0.2126, 0.7152, 0.0722);
+        vec2 o = 6.0 / czm_viewport.zw;
+        float lum = dot(base, W);
+        float mean = (lum
+          + dot(texture(colorTexture, v_textureCoordinates + vec2(o.x, 0.0)).rgb, W)
+          + dot(texture(colorTexture, v_textureCoordinates - vec2(o.x, 0.0)).rgb, W)
+          + dot(texture(colorTexture, v_textureCoordinates + vec2(0.0, o.y)).rgb, W)
+          + dot(texture(colorTexture, v_textureCoordinates - vec2(0.0, o.y)).rgb, W)) / 5.0;
+        float rel = lum / max(mean, 0.004);
+        float texMod = clamp(mix(1.0, rel, 0.35), 0.75, 1.35);
+        float paint = smoothstep(1.2, 2.0, rel) * smoothstep(0.008, 0.03, lum - mean);
+        lit = spill * (u_fill * texMod + u_texGain * paint);
+        lit = lit / (1.0 + 0.45 * lit);
+      }
+
+      vec3 add = lit + glow + scat;
     #ifdef HAS_ISNAN
       if (any(isnan(add)) || any(isinf(add))) add = vec3(0.0);
     #else
       if (!(add.x == add.x && add.y == add.y && add.z == add.z)) add = vec3(0.0);
     #endif
       add = max(add, vec3(0.0));
-      add = add / (1.0 + 0.2 * add);
-      out_FragColor = vec4(color.rgb + add, color.a);
+      vec3 extra = glow + scat;
+      extra = extra / (1.0 + 0.2 * extra);
+      vec3 outc = base + max(lit, vec3(0.0)) + max(extra, vec3(0.0));
+      if (!(outc.x == outc.x && outc.y == outc.y && outc.z == outc.z)) outc = base;
+      out_FragColor = vec4(outc, color.a);
     }
   `;
 
@@ -461,7 +544,7 @@
     orange: [1.0, 0.55, 0.15],
     blue:   [0.3, 0.5, 1.0],
   };
-  const HEADLIGHT_RE = /landing|taxi|ldg|turnoff|runway.?turn|headlight|spot/;
+  const HEADLIGHT_RE = /landing|taxi|ldg|take.?off|turnoff|runway.?turn|headlight|spot/;
 
   function isWorldVec(p) {
     return p && typeof p.x === 'number' && typeof p.y === 'number' && typeof p.z === 'number' &&
@@ -494,7 +577,7 @@
   function classify(light, prim) {
     const s = describe(light, prim);
     if (HEADLIGHT_RE.test(s)) {
-      return { kind: 'spot', type: /turnoff|runway.?turn/.test(s) ? 'turnoff' : /taxi/.test(s) ? 'taxi' : 'landing' };
+      return { kind: 'spot', type: /turnoff|runway.?turn/.test(s) ? 'turnoff' : /taxi/.test(s) ? 'taxi' : /take.?off/.test(s) ? 'takeoff' : 'landing' };
     }
     let color = COLORS.white;
     for (const name of Object.keys(COLORS)) if (s.includes(name)) { color = COLORS[name]; break; }
@@ -693,6 +776,43 @@
     out.y = f.fwd.y * cf + f.right.y * cr + f.up.y * cu;
     out.z = f.fwd.z * cf + f.right.z * cr + f.up.z * cu;
     return Cesium.Cartesian3.normalize(out, out);
+  }
+
+  // Gear state. GeoFS reports a gear position between 0 and 1; which end means "down" is learned
+  // while the aircraft sits on the ground (the gear must be down then). Fixed-gear aircraft never
+  // report a retracted gear, so their lamps stay on.
+  const gearCal = { id: null, downVal: null, value: null };
+  function readGearValue(inst) {
+    const sources = [];
+    try { sources.push(geofs.animation.values); } catch (e) {}
+    try { sources.push(inst.animationValue); } catch (e) {}
+    for (const src of sources) {
+      if (!src) continue;
+      for (const k of ['gearPosition', 'gearpos', 'gearPos']) {
+        const v = src[k];
+        if (typeof v === 'number' && isFinite(v)) return v;
+      }
+    }
+    return null;
+  }
+  function gearRetracted() {
+    if (!settings.gearLogic) return false;
+    try {
+      const inst = geofs.aircraft.instance;
+      const gp = readGearValue(inst);
+      gearCal.value = gp;
+      if (gp === null) return false;
+      if (gearCal.id !== inst.id) { gearCal.id = inst.id; gearCal.downVal = null; }
+      if (inst.groundContact) gearCal.downVal = gp > 0.5 ? 1 : 0;
+      const down = gearCal.downVal != null ? gearCal.downVal : 0;
+      return Math.abs(gp - down) > 0.5;
+    } catch (e) { return false; }
+  }
+  // Is this lamp mounted on the (nose) gear? Explicit flag, else: on the centreline, below the
+  // fuselage and ahead of the reference point.
+  function lampOnGear(lp) {
+    if (lp.gear != null) return !!lp.gear;
+    return Math.abs(Number(lp.x) || 0) < 1 && (Number(lp.z) || 0) < -0.3 && (Number(lp.y) || 0) > 0;
   }
 
   function lightsShouldBeOn() {
@@ -981,13 +1101,15 @@
       const mode = settings.headlightMode;
       if (count > 0) lastLightsOnAt = performance.now();
       const wantReal = settings.headlights && spotList.length > 0;
-      const wantVirtual = !wantReal && (mode === 'on' || (mode === 'auto' && lightsShouldBeOn()));
+      const wantVirtual = !wantReal && mode !== 'off';
+      const gearUp = (wantReal || wantVirtual) && gearRetracted();
       if (wantReal || wantVirtual) {
         const f = getAircraftFrame();
         if (f) {
           if (wantReal) {
             for (const S of spotList) {
               if (settings.switches[S.type] === false) continue;
+              if (gearUp && S.type !== 'landing') continue;
               const wc = primWorldPos(S.prim);
               if (!wc) continue;
               const T = settings.types[S.type];
@@ -1000,6 +1122,7 @@
             for (const lp of lay.lamps) {
               if (!lp || (lp.strength != null && lp.strength <= 0)) continue;
               if (settings.switches[lp.type || 'landing'] === false) continue;
+              if (gearUp && lampOnGear(lp)) continue;
               const T = settings.types[lp.type] || settings.types.landing;
               const tilt = lp.tilt != null ? lp.tilt : T.tilt;
               const yaw = lp.yaw || 0;
@@ -1080,6 +1203,11 @@
         u_spotGlare: () => settings.headlightGlare,
         u_nearFade: () => settings.nearFade,
         u_dayFactor: () => settings.dayFactor,
+        u_daySpill: () => (settings.daySurfaces ? 1 : 0),
+        u_texGain: () => 1.6 * Math.max(0, Math.min(1, settings.contrast)),
+        u_fill: () => 0.8 - 0.25 * Math.max(0, Math.min(1, settings.contrast)),
+        u_haze: () => (settings.beams ? Math.max(0, settings.haze) * 0.06 : 0),
+        u_cloud: () => (settings.beams ? Math.max(0, settings.cloudScatter) * 0.08 : 0),
       },
     });
     scene.postProcessStages.add(stage);
@@ -1103,7 +1231,7 @@
   }
 
   // GeoFS adds its own post-process stages while loading. If ours ends up before them the scene can go
-  // black (the same thing Alt+L off/on fixed). Keep ours last, and re-attach once after loading settles.
+  // black (the same thing turning the effect off/on fixed). Keep ours last, and re-attach once after loading settles.
   function startWatchdog() {
     clearInterval(watchdog);
     let ticks = 0;
@@ -1220,7 +1348,7 @@
     return el('div', { class: 'lls-body' }, d);
   }
 
-  const TYPE_NAMES = { taxi: 'Taxi', landing: 'Landing', turnoff: 'Turnoff' };
+  const TYPE_NAMES = { taxi: 'Taxi', landing: 'Landing', takeoff: 'Takeoff', turnoff: 'Turnoff' };
 
   // Live per-aircraft edit: copy the current layout once, then edit the copy
   function editableLayout() {
@@ -1260,11 +1388,20 @@
       for (const t of Object.keys(TYPE_NAMES)) el('option', { value: t, text: TYPE_NAMES[t] }, typeSel);
       typeSel.value = lp.type || 'landing';
       typeSel.addEventListener('change', () => { editableLayout().lamps[idx].type = typeSel.value; renderAircraftSection(); });
-      const mirLab = el('label', { text: 'left + right' }, top);
-      mirLab.style.flex = '1';
+      const mirLab = el('label', { text: 'L + R' }, top);
+      mirLab.style.flex = '0 0 auto';
+      mirLab.title = 'Left and right pair (mirrored)';
       const mir = el('input', { type: 'checkbox' }, top);
       mir.checked = !!lp.mirror;
       mir.addEventListener('change', () => { editableLayout().lamps[idx].mirror = mir.checked; renderAircraftSection(); });
+      const gearLab = el('label', { text: 'on gear' }, top);
+      gearLab.style.flex = '1';
+      gearLab.style.textAlign = 'right';
+      gearLab.title = 'Mounted on the landing gear: goes out when the gear is retracted';
+      const gearChk = el('input', { type: 'checkbox' }, top);
+      gearChk.checked = lampOnGear(lp);
+      gearChk.title = gearLab.title;
+      gearChk.addEventListener('change', () => { editableLayout().lamps[idx].gear = gearChk.checked; renderAircraftSection(); });
       const del = el('button', { text: '✕' }, top);
       del.title = 'Remove lamp';
       del.addEventListener('click', () => { editableLayout().lamps.splice(idx, 1); renderAircraftSection(); });
@@ -1348,7 +1485,7 @@
         const row = el('div', { class: 'lls-row' }, bindBox);
         const lab = el('label', { text: ACTIONS[name] }, row);
         lab.style.flex = '0 0 104px';
-        if (name !== 'headlights') {
+        if (name !== 'headlights' && name !== 'coldDark') {
           const c = el('input', { type: 'checkbox' }, row);
           c.checked = settings.switches[name] !== false;
           c.title = 'On / off';
@@ -1366,20 +1503,29 @@
           x.addEventListener('click', () => { delete settings.binds[name]; persistSettings(); renderBinds(); });
         }
       }
-      el('div', { class: 'lls-note', text: 'Turning nav / beacon / strobe off also hides GeoFS\' own light sprites. Joystick buttons work once you have pressed any button in GeoFS.' }, bindBox);
+      el('div', { class: 'lls-note', text: 'Turning nav / beacon / strobe off also hides GeoFS\' own light sprites. Gear logic: lamps on the gear go out when it is retracted. Joystick buttons work once you have pressed any button in GeoFS.' }, bindBox);
     };
     refreshers.push(renderBinds);
     renderBinds();
+    const cdRow = el('div', { class: 'lls-btns' }, sw);
+    const cdBtn = el('button', { text: 'Cold & dark (all off)' }, cdRow);
+    cdBtn.addEventListener('click', () => toggleSwitch('coldDark'));
+    check(sw, 'Gear logic', () => settings.gearLogic, (v) => (settings.gearLogic = v));
     check(sw, 'On-screen messages', () => settings.toasts, (v) => (settings.toasts = v));
 
     const g = section('General', false);
-    check(g, 'Effect on (Alt+L)', () => settings.enabled && !!stage, (v) => (v ? api.enable() : api.disable()));
+    check(g, 'Effect on', () => settings.enabled && !!stage, (v) => (v ? api.enable() : api.disable()));
     slider(g, 'Overall brightness', () => settings.intensity, (v) => (settings.intensity = v), 0, 3, 0.05);
-    slider(g, 'Visible in daylight', () => settings.dayFactor, (v) => (settings.dayFactor = v), 0, 1, 0.05);
+    slider(g, 'Lamps in daylight', () => settings.dayFactor, (v) => (settings.dayFactor = v), 0, 1, 0.05);
+    check(g, 'Light surfaces by day', () => settings.daySurfaces, (v) => (settings.daySurfaces = v));
+    slider(g, 'Surface contrast', () => settings.contrast, (v) => (settings.contrast = v), 0, 1, 0.05);
+    check(g, 'Beams in haze / clouds', () => settings.beams, (v) => (settings.beams = v));
+    slider(g, 'Haze', () => settings.haze, (v) => (settings.haze = v), 0, 1, 0.05);
+    slider(g, 'Clouds', () => settings.cloudScatter, (v) => (settings.cloudScatter = v), 0, 2, 0.05);
 
     const h = section('Headlights', true);
     choose(h, 'Headlights', () => settings.headlightMode, (v) => (settings.headlightMode = v),
-      [['auto', 'Night only'], ['on', 'Day and night'], ['off', 'Off']]);
+      [['auto', 'On'], ['off', 'Off']]);
     slider(h, 'Brightness', () => settings.headlightIntensity, (v) => (settings.headlightIntensity = v), 0, 4, 0.05);
     slider(h, 'Glare', () => settings.headlightGlare, (v) => (settings.headlightGlare = v), 0, 2, 0.05);
     slider(h, 'Max. headlights', () => spotLimit(), (v) => {
@@ -1426,7 +1572,7 @@
       if (!stage) addStage();
       refreshers.forEach((f) => f());
     });
-    el('div', { class: 'lls-note', text: 'Alt+H opens/closes this panel · Alt+L turns the effect on/off. Settings are saved automatically; lamp positions per aircraft with "Save".' }, r);
+    el('div', { class: 'lls-note', text: 'Alt+H opens/closes this panel. Settings are saved automatically; lamp positions per aircraft with "Save".' }, r);
 
     panelTimer = setInterval(() => {
       let id = null;
@@ -1504,6 +1650,7 @@
         aircraftId: lay && lay.id, layoutSource: lay && lay.source, lamps: lay && lay.lamps.length,
         frame: (() => { try { const f = getAircraftFrame(); return f && { fromModelMatrix: f.hasMatrix, radius: f.radius, axisFix: f.axisFix }; } catch (e) { return String(e); } })(),
         lightsOn: (() => { try { return lightsShouldBeOn(); } catch (e) { return String(e); } })(),
+        gear: (() => { try { const up = gearRetracted(); return { value: gearCal.value, downValue: gearCal.downVal, retracted: up }; } catch (e) { return String(e); } })(),
         cesium: window.Cesium && Cesium.VERSION, modernGLSL: cesiumIsModern(),
       };
     },
@@ -1552,7 +1699,7 @@
         try { remove(); } catch (e) {}
         if (settings.enabled) addStage();
         startWatchdog();
-        console.log(LOG, VERSION, 'loaded. Alt+H settings panel, Alt+L on/off. Cesium', Cesium.VERSION);
+        console.log(LOG, VERSION, 'loaded. Alt+H settings panel. Cesium', Cesium.VERSION);
       });
     } catch (e) {
       console.error(LOG, 'failed to start:', e);

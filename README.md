@@ -22,6 +22,8 @@ This script adds proper landing / taxi / turnoff lights to these aircraft:
 
 It also makes the default strobe, nav and beacon lights look a lot better, including water and ground reflections.
 
+I am working on adding cloud relfections, which means you can see your own lights while flying through clouds.
+
 You can add your own headlights to aircraft you want, and position them exactly like the real thing, just don't forget to save them, otherwise they will be reset when you reload GeoFS.
 You can also bind specific lights to your own buttons/keyboard keys.
 

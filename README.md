@@ -1,6 +1,6 @@
 # GeoFS headlights
 
-This script adds proper landing / taxi / turnoff lights to these aircraft:
+This script adds landing, taxi and turnoff lights to all GeoFS aircraft (includig CC). The lights I positioned myself to match real world operations are added to the following aircraft:
 
 - Airbus A350-900
 - Airbus A380-841
@@ -19,18 +19,19 @@ This script adds proper landing / taxi / turnoff lights to these aircraft:
 - DC-3
 - Concorde
 - Beechcraft B55
+- When the JAaMDG A330-200 releases, I will model headlights for that aircraft aswell.
+#### You can add your own headlights to aircraft you want, and position them exactly like the real thing, just don't forget to save them, otherwise they will be reset when you reload GeoFS.
 
 It also makes the default strobe, nav and beacon lights look a lot better, including water and ground reflections.
 
 I am working on adding cloud relfections, which means you can see your own lights while flying through clouds.
 
-You can add your own headlights to aircraft you want, and position them exactly like the real thing, just don't forget to save them, otherwise they will be reset when you reload GeoFS.
 You can also bind specific lights to your own buttons/keyboard keys.
 
 I hope there's people who enjoy this!
 
 
-Toggle the UI with: ALT+H
+### Toggle the UI with: ALT+H
 
 See these images for examples:
 

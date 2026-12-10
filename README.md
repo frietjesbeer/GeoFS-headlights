@@ -20,8 +20,8 @@ This script adds landing, taxi and turnoff lights to all GeoFS aircraft (includi
 - Concorde
 - Beechcraft B55
 - When the JAaMDG A330-200 releases, I will model headlights for that aircraft aswell.
-#### You can add your own headlights to aircraft you want, and position them exactly like the real thing, just don't forget to save them, otherwise they will be reset when you reload GeoFS.
-#### If you want headlights added but can't add them on your own, message me on Discord (geofscontroller748), I'm in most major servers.
+### You can add your own headlights to aircraft you want, and position them exactly like the real thing, just don't forget to save them, otherwise they will be reset when you reload GeoFS.
+### If you want headlights added but can't add them on your own, message me on Discord (geofscontroller748), I'm in most major servers.
 
 It also makes the default strobe, nav and beacon lights look a lot better, including water and ground reflections.
 

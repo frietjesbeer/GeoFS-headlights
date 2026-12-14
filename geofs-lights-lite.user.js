@@ -1,20 +1,21 @@
 // ==UserScript==
 // @name         GeoFS Lights Lite (beacon / strobe / nav glow + headlights)
 // @namespace    geofs-lights-lite
-// @version      2.7.2
-// @description  Realistic aircraft lighting for GeoFS 4.0: solid beacon / strobe / nav lights and per-aircraft taxi, landing and runway-turnoff headlights that light up the ground. In-game settings panel (Alt+H), key / joystick binds for every light group. Inspired by Ariakim-Taiyo's lightsShader.js.
+// @version      2.8.0
+// @description  Realistic aircraft lighting for GeoFS 4.0: solid beacon / strobe / nav lights and per-aircraft taxi, landing and runway-turnoff headlights that light up the ground. Light cones in haze / clouds outside, from the cockpit only the lit surfaces (as in reality). In-game settings panel (Alt+H), key / joystick binds for every light group. Inspired by Ariakim-Taiyo's lightsShader.js.
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
 // @match        https://beta.geo-fs.com/*
 // @grant        none
 // @noframes
 // @run-at       document-end
+// @license      MIT
 // ==/UserScript==
 
 (function () {
   'use strict';
 
-  const VERSION = '2.7.2';
+  const VERSION = '2.8.0';
   const LOG = '[LightsLite]';
   const MAX_LIGHTS = 16;
   const MAX_SPOTS = 12;          // hard cap (arrays are allocated for this many)
@@ -1167,6 +1168,10 @@
 
   function u(fn) { return function () { refresh(); return fn(); }; }
 
+  function inCockpitView() {
+    try { return /^cockpit/i.test(String(geofs.camera.currentModeName || '')); } catch (e) { return false; }
+  }
+
   function addStage() {
     const scene = getScene();
     if (!scene || stage) return;
@@ -1206,8 +1211,10 @@
         u_daySpill: () => (settings.daySurfaces ? 1 : 0),
         u_texGain: () => 1.6 * Math.max(0, Math.min(1, settings.contrast)),
         u_fill: () => 0.8 - 0.25 * Math.max(0, Math.min(1, settings.contrast)),
-        u_haze: () => (settings.beams ? Math.max(0, settings.haze) * 0.06 : 0),
-        u_cloud: () => (settings.beams ? Math.max(0, settings.cloudScatter) * 0.08 : 0),
+        // No visible cones from the cockpit: there you only see the lit surfaces, as in reality.
+        // (window.__kxCloudGlowOn: another script draws the cones with real cloud data.)
+        u_haze: () => (settings.beams && !inCockpitView() && !window.__kxCloudGlowOn ? Math.max(0, settings.haze) * 0.06 : 0),
+        u_cloud: () => (settings.beams && !inCockpitView() && !window.__kxCloudGlowOn ? Math.max(0, settings.cloudScatter) * 0.08 : 0),
       },
     });
     scene.postProcessStages.add(stage);

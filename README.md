@@ -25,6 +25,7 @@ I positioned the lights myself to match real-world aircraft on:
 
 - Airbus A350-900
 - Airbus A380-841
+- Avro RJ100 (BAe 146-300)
 - Airbus A330-300 (CC, by jeffa)
 - Boeing 737-700
 - DC-10-40
@@ -58,16 +59,16 @@ If you want headlights added but can't do it yourself, message me on Discord (ge
 
 ## Screenshots
 
-Updated screenshots showing the light cones in haze and clouds are coming soon. These show the earlier version:
+Landing lights in haze, seen from behind the aircraft:
 
-<img width="2531" height="1898" alt="Image 13-11-2026 at 23 56" src="https://github.com/user-attachments/assets/cc474c3d-2367-46ed-b552-ab719942eae1" />
+<img width="3812" height="1946" alt="Image 14-12-2026 at 21 02" src="https://github.com/user-attachments/assets/90902d18-eb8c-45fa-88f8-3810a1709323" />
 
-<img width="2724" height="2043" alt="Image 13-11-2026 at 23 55" src="https://github.com/user-attachments/assets/b92bc7e0-b961-492f-9b7d-03b10665aedf" />
+Taxi light on the taxiway at dusk:
 
-<img width="2718" height="2039" alt="Image 13-11-2026 at 23 57" src="https://github.com/user-attachments/assets/de166211-687e-4d45-96ad-d405c754084f" />
+<img width="1906" height="973" alt="Screenshot 2026-12-14 at 20 53 58" src="https://github.com/user-attachments/assets/8a4ec906-25e4-4229-9ec4-858ab24d4ca2" />
 
-<img width="2640" height="1980" alt="Image 14-11-2026 at 00 01" src="https://github.com/user-attachments/assets/ba56bc8a-29ab-477f-8908-7a4585dfb3c1" />
+Landing and taxi lights on the ground at Schiphol, with the nav lights on the wingtips:
 
-<img width="2728" height="2046" alt="Image 14-11-2026 at 00 05" src="https://github.com/user-attachments/assets/82e19af2-03f7-42a1-8f23-ee71eea77d1f" />
+<img width="1906" height="973" alt="Screenshot 2026-12-14 at 20 42 21" src="https://github.com/user-attachments/assets/ad7b6f3b-c131-4a11-bc70-e058ade21409" />
 
 I hope people enjoy this!

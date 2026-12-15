@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Lights Lite (beacon / strobe / nav glow + headlights)
 // @namespace    geofs-lights-lite
-// @version      2.8.0
+// @version      2.8.1
 // @description  Realistic aircraft lighting for GeoFS 4.0: solid beacon / strobe / nav lights and per-aircraft taxi, landing and runway-turnoff headlights that light up the ground. Light cones in haze / clouds outside, from the cockpit only the lit surfaces (as in reality). In-game settings panel (Alt+H), key / joystick binds for every light group. Inspired by Ariakim-Taiyo's lightsShader.js.
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.8.0';
+  const VERSION = '2.8.1';
   const LOG = '[LightsLite]';
   const MAX_LIGHTS = 16;
   const MAX_SPOTS = 12;          // hard cap (arrays are allocated for this many)
@@ -909,6 +909,11 @@
     '29': { headlightIntensity: 2, lamps: [
       lamp('landing', 0.14, 3.9, -0.98, { yaw: 3, mirror: true, strength: 1, coneOuter: 15, coneInner: 4 }),
       lamp('taxi', 0.14, 3.9, -0.98, { mirror: true, yaw: 10, strength: 0.7, coneOuter: 30, coneInner: 10 }),
+    ] },
+    '5947': { name: 'Avro RJ100 (BAe 146-300)', headlightIntensity: 2, lamps: [
+      lamp('turnoff', 1.4, 2.2, 1.07, { mirror: true, gear: false, strength: 0.6, tilt: -3, yaw: 25, coneOuter: 25, range: 160 }),
+      lamp('landing', 5.07, 0.47, 0.92, { mirror: true, gear: false, strength: 3, tilt: -1, yaw: 1, coneOuter: 13, range: 1000 }),
+      lamp('taxi', 5.25, 0.4, 0.9, { mirror: true, gear: false, strength: 1, tilt: -4, yaw: 0, coneOuter: 30, range: 350 }),
     ] },
     '6012': { headlightIntensity: 2, lamps: [
       lamp('taxi', 0.25, 22.7, -1.6, { strength: 0.5, mirror: true }),

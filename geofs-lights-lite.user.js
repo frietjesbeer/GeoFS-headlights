@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Lights Lite (beacon / strobe / nav glow + headlights)
 // @namespace    geofs-lights-lite
-// @version      2.8.1
+// @version      2.9.0
 // @description  Realistic aircraft lighting for GeoFS 4.0: solid beacon / strobe / nav lights and per-aircraft taxi, landing and runway-turnoff headlights that light up the ground. Light cones in haze / clouds outside, from the cockpit only the lit surfaces (as in reality). In-game settings panel (Alt+H), key / joystick binds for every light group. Inspired by Ariakim-Taiyo's lightsShader.js.
 // @match        https://www.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '2.8.1';
+  const VERSION = '2.9.0';
   const LOG = '[LightsLite]';
   const MAX_LIGHTS = 16;
   const MAX_SPOTS = 12;          // hard cap (arrays are allocated for this many)
@@ -836,77 +836,80 @@
   const AIRCRAFT_LAYOUTS = {
     '2': { name: 'Cessna 172', headlightIntensity: 2, lamps: [
       lamp('landing', 0, 2.1, -0.8, { tilt: -9, range: 200, coneOuter: 15, coneInner: 4 }),
-      lamp('taxi', 0, 2.1, -0.8, { tilt: -9, coneOuter: 30, coneInner: 4, strength: 0.7 }),
+      lamp('taxi', 0, 2.1, -0.8, { mirror: false, tilt: -9, coneOuter: 30, coneInner: 4, strength: 0.7 }),
     ] },
     '4': { name: 'Boeing 737-700', headlightIntensity: 2, lamps: [
-      lamp('taxi', 0, 13.4, -1.85, { tilt: -5, strength: 0.6 }),
+      lamp('taxi', 0, 13.4, -1.85, { tilt: -5, strength: 1, mirror: false }),
       lamp('landing', 2.2, 5, -0.5, { tilt: -1, yaw: 2, mirror: true }),
-      lamp('turnoff', 2.5, 4.8, -0.4, { yaw: 20, mirror: true, strength: 0.7 }),
+      lamp('turnoff', 2.5, 4.8, -0.4, { yaw: 20, mirror: true, strength: 0.6 }),
     ] },
     '5': { name: 'Embraer Phenom 100', headlightIntensity: 1.6, lamps: [
       lamp('landing', 0.77, 1.5, -0.35, { tilt: -1, yaw: 4, mirror: true, strength: 1.5 }),
       lamp('taxi', 0.77, 1.5, -0.35, { mirror: true, tilt: -1, yaw: 3, coneOuter: 19, coneInner: 10, strength: 0.7 }),
     ] },
-    '6': { name: 'DHC-6 Twin Otter', headlightIntensity: 1.6, lamps: [
+    '6': { name: 'de Havilland DHC6 Twin Otter', headlightIntensity: 1.6, lamps: [
       lamp('taxi', -0.3, 3.4, -1.05, { tilt: -5, strength: 0.9 }),
       lamp('landing', 3.6, -0.1, 1.27, { tilt: -11, yaw: 2, mirror: true, strength: 0.8, coneOuter: 15, coneInner: 4 }),
     ] },
-    '7': { headlightIntensity: 2, lamps: [
-      lamp('taxi', 0.28, 3.5, -1.03, { strength: 0.8, coneOuter: 30, coneInner: 10 }),
-      lamp('landing', 0.28, 3.5, -1.2, { coneOuter: 15, coneInner: 4, strength: 1.3 }),
+    '7': { name: 'F-16 Fighting Falcon', headlightIntensity: 2, lamps: [
+      lamp('taxi', 0.28, 3.5, -1.03, { yaw: 0, mirror: false, strength: 0.8, coneOuter: 30, coneInner: 10 }),
+      lamp('landing', 0.28, 3.5, -1.2, { mirror: false, coneOuter: 15, coneInner: 4, strength: 1.3 }),
     ] },
-    '9': { headlightIntensity: 2, lamps: [] },   // no headlights
+    '9': { name: 'Eurocopter EC135', headlightIntensity: 2, lamps: [] },
     '10': { name: 'Airbus A380', headlightIntensity: 2, lamps: [
-      lamp('taxi', 0, 29.1, -2.9, { tilt: -6, strength: 0.8 }),
+      lamp('taxi', 0, 29.1, -2.9, { tilt: 7, strength: 0.6, mirror: false }),
       lamp('landing', 5.06, 13.2, 0.2, { tilt: -1.5, yaw: 2, mirror: true, strength: 0.8 }),
       lamp('turnoff', 0.2, 28.8, -2.43, { yaw: 22, mirror: true, strength: 0.7 }),
+      lamp('landing', 5.06, 13.2, -0.1, { mirror: true, strength: 0.6 }),
+      lamp('taxi', 5.06, 13.2, -0.1, { mirror: true, strength: 0.6 }),
+      lamp('takeoff', 0.23, 28.9, -1.67, { mirror: true, strength: 0.5 }),
     ] },
     '12': { name: 'Pilatus PC-7 Mk-I', headlightIntensity: 1.8, lamps: [
       lamp('landing', 1.2, -0.12, -0.3, { tilt: -1, yaw: 4, mirror: true, strength: 1.2 }),
     ] },
-    '16': { headlightIntensity: 2, lamps: [
+    '16': { name: 'Douglas DC-3', headlightIntensity: 2, lamps: [
       lamp('landing', 5.55, 0.5, -0.58, { yaw: 2, mirror: true, tilt: -20, coneOuter: 20, coneInner: 4, strength: 0.8, range: 800 }),
     ] },
     '17': { name: 'McDonnell Douglas DC-10-40', headlightIntensity: 2, lamps: [
       lamp('taxi', 0.18, 22.7, -1.5, { tilt: -6, strength: 0.7, mirror: true, coneOuter: 35, coneInner: 10 }),
       lamp('landing', 2.48, 25, 0.4, { tilt: -1.5, yaw: 8, mirror: true, range: 300, strength: 0.8 }),
       lamp('turnoff', 3.6, 9, 0.5, { mirror: true, yaw: 30, strength: 1.5, range: 250 }),
-      lamp('landing', 0.18, 22.7, -1.5, { mirror: true, strength: 1 }),
+      lamp('takeoff', 0.18, 22.7, -1.5, { mirror: true, strength: 1 }),
     ] },
-    '18': { headlightIntensity: 2, lamps: [
+    '18': { name: 'Sukhoi Su-35', headlightIntensity: 2, lamps: [
       lamp('landing', 0.13, 5, -0.25, { yaw: 5, mirror: true, strength: 0.9, tilt: -4, coneOuter: 15, coneInner: 4 }),
-      lamp('taxi', 0, 5.1, -0.82, { coneOuter: 35, coneInner: 10, tilt: -4, strength: 0.8, range: 400 }),
+      lamp('taxi', 0, 5.1, -0.82, { mirror: false, coneOuter: 35, coneInner: 10, tilt: -4, strength: 0.8, range: 400 }),
     ] },
-    '20': { headlightIntensity: 2, lamps: [
+    '20': { name: 'Concorde', headlightIntensity: 2, lamps: [
       lamp('taxi', 0.3, 16.3, -0.6, { strength: 0.7, mirror: true }),
-      lamp('landing', 1.2, 13.9, -0.25, { yaw: 2, mirror: true, strength: 1.4 }),
+      lamp('landing', 1.2, 13.9, -0.25, { yaw: 2, mirror: true, strength: 1.4, gear: true }),
       lamp('turnoff', 0.85, 26.85, -0.1, { mirror: true, strength: 1, coneOuter: 30, coneInner: 12, yaw: 35 }),
     ] },
-    '22': { headlightIntensity: 2, lamps: [
-      lamp('landing', 0, 1.5, -0.1, { range: 250, coneOuter: 15, coneInner: 4, strength: 0.8, tilt: -4 }),
-      lamp('taxi', 0, 1.5, -0.1, { mirror: true, coneOuter: 30, coneInner: 10, strength: 0.3 }),
+    '22': { name: 'Cessna 152', headlightIntensity: 2, lamps: [
+      lamp('landing', 0, 1.5, -0.1, { yaw: 0, mirror: false, range: 250, coneOuter: 15, coneInner: 4, strength: 0.6, tilt: -4 }),
+      lamp('taxi', 0, 1.5, -0.1, { mirror: false, coneOuter: 30, coneInner: 10, strength: 0.5 }),
     ] },
     '24': { name: 'Airbus A350', headlightIntensity: 2, lamps: [
-      lamp('taxi', 0, 27.6, -2.6, { tilt: -6, strength: 0.9 }),
+      lamp('taxi', 0, 27.6, -2.6, { tilt: -6, strength: 0.9, mirror: false }),
       lamp('landing', 4.2, 9, -0.2, { tilt: -1.5, yaw: 6, mirror: true, coneOuter: 13, coneInner: 4, range: 700, strength: 1.3 }),
       lamp('turnoff', 0.14, 27.5, -2.77, { yaw: 30, mirror: true, strength: 1.4, coneOuter: 30, coneInner: 1, range: 200 }),
-      lamp('landing', 0.28, 27.3, -1.84, { mirror: true, strength: 0.8 }),
+      lamp('takeoff', 0.28, 27.3, -1.84, { mirror: true, strength: 0.8, yaw: 0 }),
     ] },
     '25': { name: 'Boeing 777-300ER', headlightIntensity: 2, lamps: [
       lamp('landing', 3.8, 7.3, 0.3, { tilt: -1.5, yaw: 2, mirror: true }),
       lamp('turnoff', 3.9, 7.3, 0.3, { yaw: 20, mirror: true, strength: 0.8, range: 200 }),
       lamp('taxi', 0.26, 28.8, -2.2, { mirror: true, strength: 0.5 }),
-      lamp('landing', 0.232, 28.8, -1.9, { mirror: true, strength: 1 }),
+      lamp('takeoff', 0.232, 28.8, -1.9, { mirror: true, strength: 1 }),
     ] },
-    '27': { headlightIntensity: 2, lamps: [
+    '27': { name: 'Boeing F/A-18F Super Hornet', headlightIntensity: 2, lamps: [
       lamp('taxi', 0, 5.3, -1, { strength: 0.8, coneOuter: 35, coneInner: 10 }),
-      lamp('landing', 0, 5.3, -1, { coneOuter: 15, coneInner: 4 }),
+      lamp('landing', 0, 5.3, -1, { yaw: 0, mirror: false, coneOuter: 15, coneInner: 4 }),
     ] },
     '28': { name: 'Beechcraft Baron B55', headlightIntensity: 1.8, lamps: [
       lamp('taxi', 0, 2, -0.63, { tilt: -4, strength: 1, coneOuter: 35, coneInner: 10 }),
       lamp('landing', 4.9, 0.5, 0.08, { tilt: -5, yaw: 1, mirror: true, range: 250, strength: 0.9 }),
     ] },
-    '29': { headlightIntensity: 2, lamps: [
+    '29': { name: 'Dassault Rafale', headlightIntensity: 2, lamps: [
       lamp('landing', 0.14, 3.9, -0.98, { yaw: 3, mirror: true, strength: 1, coneOuter: 15, coneInner: 4 }),
       lamp('taxi', 0.14, 3.9, -0.98, { mirror: true, yaw: 10, strength: 0.7, coneOuter: 30, coneInner: 10 }),
     ] },
@@ -915,7 +918,7 @@
       lamp('landing', 5.07, 0.47, 0.92, { mirror: true, gear: false, strength: 3, tilt: -1, yaw: 1, coneOuter: 13, range: 1000 }),
       lamp('taxi', 5.25, 0.4, 0.9, { mirror: true, gear: false, strength: 1, tilt: -4, yaw: 0, coneOuter: 30, range: 350 }),
     ] },
-    '6012': { headlightIntensity: 2, lamps: [
+    '6012': { name: 'Airbus A330-300', headlightIntensity: 2, lamps: [
       lamp('taxi', 0.25, 22.7, -1.6, { strength: 0.5, mirror: true }),
       lamp('landing', 3.3, 5.9, 0.2, { yaw: 4, mirror: true, coneOuter: 9, coneInner: 4 }),
       lamp('landing', 0.25, 22.7, -1.6, { mirror: true, strength: 0.6, coneOuter: 8, coneInner: 4, tilt: -1.5 }),
@@ -1574,6 +1577,31 @@
 
     const r = el('div', { class: 'lls-body' }, panel);
     const btns = el('div', { class: 'lls-btns' }, r);
+    const cp = el('button', { text: 'Copy my presets' }, btns);
+    cp.title = 'Copies the headlight layouts of every aircraft you saved yourself, to paste in a message or share';
+    cp.addEventListener('click', async () => {
+      const ids = Object.keys(savedLayouts);
+      if (!ids.length) { cp.textContent = 'No saved aircraft yet'; setTimeout(() => (cp.textContent = 'Copy my presets'), 2500); return; }
+      const out = {};
+      for (const id of ids) {
+        let name = '';
+        try { name = (geofs.aircraftList && geofs.aircraftList[id] && geofs.aircraftList[id].name) || ''; } catch (e) {}
+        if (!name && AIRCRAFT_LAYOUTS[id] && AIRCRAFT_LAYOUTS[id].name) name = AIRCRAFT_LAYOUTS[id].name;
+        out[id] = Object.assign(name ? { name } : {}, clone(savedLayouts[id]));
+      }
+      const text = 'GeoFS Lights Lite ' + VERSION + ' presets\n' + JSON.stringify(out, null, 1);
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+        try {
+          const ta = el('textarea', {}, document.body);
+          ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+          ta.select(); ok = document.execCommand('copy'); ta.remove();
+        } catch (e2) {}
+      }
+      if (!ok) console.log(LOG, text);
+      cp.textContent = ok ? 'Copied ' + ids.length + ' aircraft' : 'Copy failed: see console (F12)';
+      setTimeout(() => (cp.textContent = 'Copy my presets'), 2500);
+    });
     const rs = el('button', { text: 'Reset all settings' }, btns);
     rs.addEventListener('click', () => {
       const keepPer = settings.perAircraft;

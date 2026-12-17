@@ -42,7 +42,7 @@ I positioned the lights myself to match real-world aircraft on:
 - Concorde
 - Beechcraft B55
 
-When the JAaMDG A330-200 releases, I will model headlights for that aircraft as well. All other aircraft get lights placed automatically based on their size.
+When the JAaMDG A330-200 https://www.youtube.com/watch?v=hXdDfWK1adg releases, I will model headlights for that aircraft as well. All other aircraft get lights placed automatically based on their size.
 
 ### Add your own
 
